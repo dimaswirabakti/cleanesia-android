@@ -42,8 +42,6 @@ import com.cleanesia.ui.theme.Ink600
 import com.cleanesia.ui.theme.Ink900
 import com.cleanesia.ui.theme.Line
 
-private const val APP_VERSION = "v1.0.0"
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TentangScreen(onBack: () -> Unit) {

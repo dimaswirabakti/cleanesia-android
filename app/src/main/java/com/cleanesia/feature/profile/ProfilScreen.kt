@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cleanesia.R
+import com.cleanesia.feature.about.APP_VERSION
 import com.cleanesia.feature.about.TentangActivity
 import com.cleanesia.ui.theme.Background
 import com.cleanesia.ui.theme.Brand50
@@ -54,7 +55,6 @@ import com.cleanesia.ui.theme.Ink900
 import com.cleanesia.ui.theme.Line
 import com.cleanesia.ui.theme.Success
 
-private const val APP_VERSION = "v1.0.0"
 private val CardShape = RoundedCornerShape(8.dp)
 
 @OptIn(ExperimentalMaterial3Api::class)
