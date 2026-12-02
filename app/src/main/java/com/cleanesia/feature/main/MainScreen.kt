@@ -89,6 +89,8 @@ fun MainScreen() {
             when (selected) {
                 Tab.BERANDA -> BerandaScreen(onOpenMap = { selected = Tab.PETA })
                 Tab.PETA -> PetaScreen()
+                Tab.AKTIVITAS -> com.cleanesia.feature.activity.AktivitasScreen()
+                Tab.PROFIL -> com.cleanesia.feature.profile.ProfilScreen()
                 else -> PlaceholderScreen(title = selected.label)
             }
         }
