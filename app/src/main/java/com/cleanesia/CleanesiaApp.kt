@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.pm.PackageManager
 import android.os.Build
 import com.cleanesia.data.local.AppDatabase
+import com.cleanesia.data.remote.photon.PhotonClient
 import com.cleanesia.data.repository.ReportRepository
 import org.osmdroid.config.Configuration
 import java.io.File
@@ -12,6 +13,7 @@ import java.io.File
 class CleanesiaApp : Application() {
     val database: AppDatabase by lazy { AppDatabase.build(this) }
     val reportRepository: ReportRepository by lazy { ReportRepository(database) }
+    val photonClient: PhotonClient by lazy { PhotonClient.create(this) }
 
     override fun onCreate() {
         super.onCreate()
