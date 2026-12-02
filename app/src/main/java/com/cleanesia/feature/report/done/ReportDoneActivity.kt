@@ -21,12 +21,14 @@ class ReportDoneActivity : ComponentActivity() {
 
     /**
      * CLEAR_TOP membuang semua Activity di atas MainActivity (Photo, dan Done ini),
-     * SINGLE_TOP memakai instance MainActivity yang sudah ada sehingga tab yang aktif tidak di-reset.
+     * SINGLE_TOP memakai instance MainActivity yang sudah ada sehingga state tab lain tidak di-reset.
+     * Extra meminta MainActivity memilih tab Beranda lewat onNewIntent.
      */
     private fun backToMain() {
         startActivity(
             Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(MainActivity.EXTRA_SHOW_BERANDA, true)
         )
         finish()
     }
