@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import com.cleanesia.R
+import com.cleanesia.feature.home.BerandaScreen
 import com.cleanesia.feature.map.PetaScreen
 import com.cleanesia.feature.report.photo.ReportPhotoActivity
 import com.cleanesia.ui.components.PlaceholderScreen
@@ -86,6 +87,7 @@ fun MainScreen() {
                 .consumeWindowInsets(innerPadding),
         ) {
             when (selected) {
+                Tab.BERANDA -> BerandaScreen(onOpenMap = { selected = Tab.PETA })
                 Tab.PETA -> PetaScreen()
                 Tab.AKTIVITAS -> com.cleanesia.feature.activity.AktivitasScreen()
                 Tab.PROFIL -> com.cleanesia.feature.profile.ProfilScreen()

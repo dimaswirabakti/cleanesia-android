@@ -54,9 +54,16 @@ private val FALLBACK_AREA = BoundingBox(
 private val FALLBACK_AREA_PADDING = 32.dp
 private const val USER_ZOOM = 16.0
 private const val DAY_MS = 24L * 60 * 60 * 1000
+private const val FOCUS_ANIM_MS = 800L
 
 /** Posisi kamera peta yang disimpan antar-tab. */
 data class MapCamera(val lat: Double, val lng: Double, val zoom: Double)
+
+/**
+ * Permintaan memindahkan kamera dari luar peta. [requestId] membedakan dua permintaan
+ * ke titik yang sama, supaya memilih ulang lokasi yang sama tetap menggeser peta.
+ */
+data class MapFocus(val lat: Double, val lng: Double, val zoom: Double, val requestId: Long)
 
 /**
  * Peta OpenStreetMap dengan kotak sel berwarna sesuai keparahan laporan terbaru.
@@ -64,7 +71,8 @@ data class MapCamera(val lat: Double, val lng: Double, val zoom: Double)
  *
  * Kamera awal: [initialCamera] bila ada (kembali ke tab Peta), selain itu lokasi pengguna
  * bila tersedia, selain itu [FALLBACK_AREA]. Posisi kamera dilaporkan lewat [onCameraSave]
- * saat layar dijeda atau peta dilepas dari komposisi.
+ * saat layar dijeda atau peta dilepas dari komposisi. Setiap [focus] baru menggeser kamera
+ * ke titiknya.
  */
 @Composable
 fun CellMap(
@@ -74,6 +82,7 @@ fun CellMap(
     onCameraSave: (MapCamera) -> Unit,
     onTap: (GeoPoint) -> Unit,
     modifier: Modifier = Modifier,
+    focus: MapFocus? = null,
 ) {
     val context = LocalContext.current
     val currentOnTap by rememberUpdatedState(onTap)
@@ -170,6 +179,14 @@ fun CellMap(
             autoCenter.enabled = false
             mapView.controller.setZoom(USER_ZOOM)
             mapView.controller.setCenter(userLocation)
+        }
+    }
+
+    LaunchedEffect(focus) {
+        if (focus != null) {
+            // Lokasi pengguna yang datang belakangan tidak boleh menimpa lokasi pilihan.
+            autoCenter.enabled = false
+            mapView.controller.animateTo(GeoPoint(focus.lat, focus.lng), focus.zoom, FOCUS_ANIM_MS)
         }
     }
 
