@@ -14,6 +14,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,10 +40,18 @@ private enum class Tab(val label: String, @param:DrawableRes val icon: Int) {
     PROFIL("Profil", R.drawable.ic_nav_profile),
 }
 
+/**
+ * [berandaRequest] naik setiap ada permintaan membuka tab Beranda dari luar (nilai 0 berarti belum ada).
+ * Hanya perubahan nilainya yang memindahkan tab, jadi rotasi dan pindah tab biasa tidak terpengaruh.
+ */
 @Composable
-fun MainScreen() {
+fun MainScreen(berandaRequest: Int = 0) {
     var selected by rememberSaveable { mutableStateOf(Tab.BERANDA) }
     val context = LocalContext.current
+
+    LaunchedEffect(berandaRequest) {
+        if (berandaRequest > 0) selected = Tab.BERANDA
+    }
 
     Scaffold(
         // Inset atas ditangani tiap tab (TopAppBar), jadi Scaffold luar hanya memberi ruang bottom bar.
