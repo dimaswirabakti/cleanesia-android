@@ -87,6 +87,7 @@ fun MainScreen() {
         ) {
             when (selected) {
                 Tab.PETA -> PetaScreen()
+                Tab.AKTIVITAS -> com.cleanesia.feature.activity.AktivitasScreen()
                 else -> PlaceholderScreen(title = selected.label)
             }
         }
