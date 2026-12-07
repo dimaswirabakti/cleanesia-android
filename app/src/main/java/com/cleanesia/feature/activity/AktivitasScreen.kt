@@ -1,5 +1,6 @@
 package com.cleanesia.feature.activity
 
+import android.app.Application
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,13 +23,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,13 +44,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.cleanesia.CleanesiaApp
 import com.cleanesia.R
 import com.cleanesia.core.photo.decodePhoto
 import com.cleanesia.data.local.ReportEntity
-import com.cleanesia.model.Severity
-import com.cleanesia.ui.theme.Background
+import com.cleanesia.ui.components.TopBar
+import com.cleanesia.ui.components.timeAgo
 import com.cleanesia.ui.theme.Brand50
 import com.cleanesia.ui.theme.Brand700
 import com.cleanesia.ui.theme.Ink600
@@ -60,33 +61,31 @@ import com.cleanesia.ui.theme.Line
 import com.cleanesia.ui.theme.SeverityColors
 import com.cleanesia.ui.theme.Success
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 
 private val PhotoSize = 84.dp
-private val CardShape = RoundedCornerShape(8.dp)
-private val PhotoShape = RoundedCornerShape(6.dp)
 
-@OptIn(ExperimentalMaterial3Api::class)
+class AktivitasViewModel(app: Application) : AndroidViewModel(app) {
+    // laporan terbaru di atas, null sampai Room kirim hasil pertama
+    val reports: StateFlow<List<ReportEntity>?> = getApplication<CleanesiaApp>().reportRepository.reports
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+}
+
+// tab Aktivitas, daftar semua laporan yang sudah tersimpan di perangkat
 @Composable
-fun AktivitasScreen(viewModel: AktivitasViewModel = viewModel(factory = AktivitasViewModel.Factory)) {
+fun AktivitasScreen(viewModel: AktivitasViewModel = viewModel()) {
     val reports by viewModel.reports.collectAsStateWithLifecycle()
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
-        topBar = {
-            TopAppBar(
-                title = { Text("Aktivitas") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Background,
-                    scrolledContainerColor = Background,
-                ),
-            )
-        },
-        containerColor = Background,
+        topBar = { TopBar("Aktivitas") },
     ) { innerPadding ->
         val list = reports
         when {
-            // Hasil pertama Room belum tiba: biarkan kosong, tanpa spinner.
+            // data pertama dari Room belum datang, biarin kosong tanpa spinner karena biasanya cuma sekejap
             list == null -> Unit
             list.isEmpty() -> Box(
                 modifier = Modifier
@@ -105,18 +104,15 @@ fun AktivitasScreen(viewModel: AktivitasViewModel = viewModel(factory = Aktivita
 private fun ReportList(reports: List<ReportEntity>, modifier: Modifier = Modifier) {
     val listState = rememberLazyListState()
     val firstId = reports.first().id
-    // Id item pertama dari komposisi sebelumnya. Null pada komposisi pertama (pemuatan awal
-    // atau tab dibuka kembali), jadi saat itu tidak ada scroll paksa.
+    // id item paling atas dari tampilan sebelumnya, null pas tab baru dibuka jadi nggak ada scroll paksa
     val previousFirstId = remember { mutableStateOf<Long?>(null) }
 
-    // LazyColumn mempertahankan item yang sedang terlihat berdasarkan key, sehingga laporan
-    // baru di indeks 0 bisa berada di atas layar. Saat item pertama berganti, scroll ke atas.
+    // LazyColumn mempertahankan posisi item yang lagi kelihatan, jadi laporan baru bisa ketutup di atas layar
+    // makanya kalau item pertama berganti, list di-scroll balik ke atas
     LaunchedEffect(firstId) {
         val previous = previousFirstId.value
         previousFirstId.value = firstId
-        if (previous != null && previous != firstId) {
-            listState.animateScrollToItem(0)
-        }
+        if (previous != null && previous != firstId) listState.animateScrollToItem(0)
     }
 
     LazyColumn(
@@ -125,9 +121,8 @@ private fun ReportList(reports: List<ReportEntity>, modifier: Modifier = Modifie
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        items(reports, key = { it.id }) { report ->
-            ReportCard(report)
-        }
+        // key pakai id biar Compose tahu item mana yang sama walau urutannya bergeser
+        items(reports, key = { it.id }) { report -> ReportCard(report) }
     }
 }
 
@@ -136,7 +131,7 @@ private fun ReportCard(report: ReportEntity) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, Line, CardShape)
+            .border(1.dp, Line, RoundedCornerShape(8.dp))
             .padding(8.dp),
     ) {
         ReportPhoto(report.photoPath)
@@ -147,24 +142,18 @@ private fun ReportCard(report: ReportEntity) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    report.types.forEach { type ->
-                        Chip(text = type.label, container = Brand50, content = Brand700)
-                    }
+                    report.types.forEach { type -> Chip(text = type.label, container = Brand50, content = Brand700) }
                 }
                 Spacer(Modifier.height(6.dp))
             }
             Chip(
                 text = report.severity.label,
-                container = severityColor(report.severity),
+                container = SeverityColors[report.severity.level - 1],
                 content = Color.White,
                 bold = true,
             )
             Spacer(Modifier.height(8.dp))
-            Text(
-                text = timeAgo(report.createdAt),
-                style = MaterialTheme.typography.bodySmall,
-                color = Ink600,
-            )
+            Text(timeAgo(report.createdAt), style = MaterialTheme.typography.bodySmall, color = Ink600)
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -180,36 +169,30 @@ private fun ReportCard(report: ReportEntity) {
     }
 }
 
-/** Foto didekode di thread latar, diperkecil sesuai ukuran tampil. Null atau gagal: kotak brand50. */
+// foto dibaca di thread latar dan diperkecil seukuran kotak biar scroll tetap mulus
+// kalau nggak ada foto atau gagal dibaca, tampil kotak polos warna brand50
 @Composable
 private fun ReportPhoto(path: String?) {
     val maxSidePx = with(LocalDensity.current) { PhotoSize.roundToPx() }
     val bitmap by produceState<ImageBitmap?>(initialValue = null, path, maxSidePx) {
-        value = path?.let {
-            withContext(Dispatchers.IO) { decodePhoto(it, maxSidePx)?.asImageBitmap() }
-        }
+        value = path?.let { withContext(Dispatchers.IO) { decodePhoto(it, maxSidePx)?.asImageBitmap() } }
     }
     val modifier = Modifier
         .size(PhotoSize)
-        .clip(PhotoShape)
+        .clip(RoundedCornerShape(6.dp))
     val image = bitmap
     if (image != null) {
-        Image(
-            bitmap = image,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = modifier,
-        )
+        Image(bitmap = image, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
     } else {
         Box(modifier.background(Brand50))
     }
 }
 
+// padding vertikal 3dp bikin tinggi chip sekitar 23dp, sesuai desain
 @Composable
 private fun Chip(text: String, container: Color, content: Color, bold: Boolean = false) {
     Text(
         text = text,
-        // bodySmall 12sp. Padding vertikal 3dp membuat tinggi chip sekitar 23dp, sesuai desain.
         style = MaterialTheme.typography.bodySmall,
         fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
         color = content,
@@ -217,17 +200,4 @@ private fun Chip(text: String, container: Color, content: Color, bold: Boolean =
             .background(container, CircleShape)
             .padding(horizontal = 10.dp, vertical = 3.dp),
     )
-}
-
-private fun severityColor(severity: Severity): Color = SeverityColors[severity.level - 1]
-
-/** Sama dengan versi Flutter: dihitung saat item disusun, tidak diperbarui berkala. */
-private fun timeAgo(createdAt: Long): String {
-    val diffMinutes = (System.currentTimeMillis() - createdAt) / 60_000L
-    return when {
-        diffMinutes >= 24 * 60 -> "${diffMinutes / (24 * 60)} hari lalu"
-        diffMinutes >= 60 -> "${diffMinutes / 60} jam lalu"
-        diffMinutes > 0 -> "$diffMinutes menit lalu"
-        else -> "Baru saja"
-    }
 }

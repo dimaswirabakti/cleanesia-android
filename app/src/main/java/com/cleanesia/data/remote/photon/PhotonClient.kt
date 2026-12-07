@@ -1,8 +1,8 @@
 package com.cleanesia.data.remote.photon
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
+import com.cleanesia.core.network.isOnlineNow
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -10,39 +10,63 @@ import okhttp3.OkHttpClient
 import retrofit2.HttpException
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import retrofit2.http.GET
+import retrofit2.http.Query
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** Satu hasil pencarian lokasi. */
-data class Place(
-    val name: String,
-    /** Keterangan wilayah, misalnya "Kretek, Bantul, Daerah Istimewa Yogyakarta". */
-    val label: String,
-    val lat: Double,
-    val lon: Double,
+// endpoint pencarian Photon
+// parameter lang sengaja nggak dikirim biar server balikin nama lokal tempat
+internal interface PhotonApi {
+    @GET("api/")
+    suspend fun search(
+        @Query("q") query: String,
+        @Query("limit") limit: Int,
+        @Query("lat") lat: Double,
+        @Query("lon") lon: Double,
+        @Query("zoom") zoom: Int,
+        @Query("location_bias_scale") locationBiasScale: Double,
+    ): PhotonResponse
+}
+
+// bentuk JSON dari Photon (GeoJSON), cukup field yang dipakai aja karena sisanya diabaikan parser
+@Serializable
+internal data class PhotonResponse(val features: List<PhotonFeature> = emptyList())
+
+@Serializable
+internal data class PhotonFeature(
+    val geometry: PhotonGeometry? = null,
+    val properties: PhotonProperties = PhotonProperties(),
 )
 
+// urutan koordinat GeoJSON itu [lon, lat], kebalikan dari kebiasaan kita
+@Serializable
+internal data class PhotonGeometry(val coordinates: List<Double> = emptyList())
+
+@Serializable
+internal data class PhotonProperties(
+    val name: String? = null,
+    val street: String? = null,
+    val housenumber: String? = null,
+    val district: String? = null,
+    val city: String? = null,
+    val county: String? = null,
+    val state: String? = null,
+)
+
+// satu hasil pencarian yang siap ditampilkan, label contohnya "Kretek, Bantul, Yogyakarta"
+data class Place(val name: String, val label: String, val lat: Double, val lon: Double)
+
+// semua kemungkinan hasil dibikin jadi tipe biar layar bisa pilih pesan yang pas tanpa try-catch
 sealed interface PlaceSearchResult {
     data class Success(val places: List<Place>) : PlaceSearchResult
-
-    /** Perangkat tidak punya koneksi; request tidak dikirim. */
     data object Offline : PlaceSearchResult
-
-    /** Koneksi gagal atau timeout. */
     data object NetworkError : PlaceSearchResult
-
-    /** Server menjawab dengan status selain 2xx, misalnya 429 saat dibatasi. */
     data class HttpError(val code: Int) : PlaceSearchResult
-
-    /** Respons tidak bisa dibaca sebagai GeoJSON Photon. */
     data object BadResponse : PlaceSearchResult
 }
 
-/**
- * Client pencarian lokasi Photon. Server publik photon.komoot.io bersifat fair use tanpa
- * jaminan ketersediaan, jadi semua kegagalan dikembalikan sebagai [PlaceSearchResult],
- * bukan exception. Debounce dan pembatalan request lama diatur oleh pemanggil.
- */
+// server publik Photon nggak dijamin selalu hidup, makanya semua error dibalikin sebagai hasil biasa
 class PhotonClient internal constructor(
     httpClient: OkHttpClient,
     private val isOnline: () -> Boolean,
@@ -56,12 +80,13 @@ class PhotonClient internal constructor(
         .create(PhotonApi::class.java)
 
     suspend fun search(query: String): PlaceSearchResult {
-        val q = query.trim()
-        if (q.isEmpty()) return PlaceSearchResult.Success(emptyList())
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return PlaceSearchResult.Success(emptyList())
+        // kalau luring langsung balik, nggak usah nunggu timeout
         if (!isOnline()) return PlaceSearchResult.Offline
         return try {
             val response = api.search(
-                query = q,
+                query = trimmed,
                 limit = RESULT_LIMIT,
                 lat = BIAS_LAT,
                 lon = BIAS_LON,
@@ -80,66 +105,47 @@ class PhotonClient internal constructor(
 
     companion object {
         private const val BASE_URL = "https://photon.komoot.io/"
+        private const val RESULT_LIMIT = 5
 
-        /** User-Agent unik untuk Photon, terpisah dari User-Agent tile osmdroid. */
+        // dipakai juga buat tile osmdroid, kebijakan OSM minta User-Agent yang nyebut nama aplikasi
         const val USER_AGENT = "Cleanesia/1.0 (Android; com.cleanesia)"
 
-        const val RESULT_LIMIT = 5
-
-        /**
-         * Titik bias: tengah pesisir Bantul antara Pantai Baru (-7.9899, 110.2229) dan
-         * Pantai Parangtritis (-8.0273, 110.3370), area yang sama dengan peta cadangan.
-         * Bias hanya mengutamakan hasil di sekitar titik ini, tidak membatasi wilayah.
-         */
+        // titik tengah pesisir Bantul, hasil di sekitar sini diutamakan tapi wilayah lain tetap bisa muncul
         const val BIAS_LAT = -8.0086
         const val BIAS_LON = 110.2800
+        private const val BIAS_ZOOM = 12
 
-        /** Radius fokus setara zoom peta; 12 adalah default Photon. */
-        const val BIAS_ZOOM = 12
-
-        /**
-         * 0.0 mengabaikan ketenaran tempat, 1.0 menyamakan bobotnya dengan jarak (default 0.4).
-         * Nilai rendah membuat tempat kecil di dekat Bantul mengalahkan kota besar yang jauh.
-         */
-        const val BIAS_SCALE = 0.2
+        // makin kecil, tempat kecil yang dekat Bantul makin menang lawan kota besar yang jauh
+        private const val BIAS_SCALE = 0.2
 
         private val json = Json { ignoreUnknownKeys = true }
 
-        /** OkHttp dengan User-Agent Photon dan batas waktu pendek. */
+        // timeout dibikin pendek biar pengguna nggak nunggu lama kalau server lambat
         internal fun buildHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
-                chain.proceed(
-                    chain.request().newBuilder()
-                        .header("User-Agent", USER_AGENT)
-                        .build()
-                )
+                chain.proceed(chain.request().newBuilder().header("User-Agent", USER_AGENT).build())
             }
             .connectTimeout(5, TimeUnit.SECONDS)
             .callTimeout(10, TimeUnit.SECONDS)
             .build()
 
         fun create(context: Context): PhotonClient {
-            val cm = context.applicationContext.getSystemService(ConnectivityManager::class.java)
-            return PhotonClient(
-                httpClient = buildHttpClient(),
-                isOnline = {
-                    cm.getNetworkCapabilities(cm.activeNetwork)
-                        ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-                },
-            )
+            val appContext = context.applicationContext
+            return PhotonClient(httpClient = buildHttpClient(), isOnline = { isOnlineNow(appContext) })
         }
     }
 }
 
+// fitur tanpa koordinat atau tanpa nama dibuang karena nggak bisa ditampilkan
 private fun PhotonFeature.toPlace(): Place? {
-    val coords = geometry?.coordinates ?: return null
-    if (coords.size < 2) return null
-    val p = properties
-    val street = listOfNotNull(p.street, p.housenumber).joinToString(" ").ifEmpty { null }
-    val name = p.name ?: street ?: p.city ?: return null
-    val label = listOfNotNull(p.district, p.city, p.county, p.state)
+    val coordinates = geometry?.coordinates ?: return null
+    if (coordinates.size < 2) return null
+    val props = properties
+    val street = listOfNotNull(props.street, props.housenumber).joinToString(" ").ifEmpty { null }
+    val name = props.name ?: street ?: props.city ?: return null
+    val label = listOfNotNull(props.district, props.city, props.county, props.state)
         .distinct()
         .filter { it != name }
         .joinToString(", ")
-    return Place(name = name, label = label, lat = coords[1], lon = coords[0])
+    return Place(name = name, label = label, lat = coordinates[1], lon = coordinates[0])
 }

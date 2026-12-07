@@ -12,15 +12,13 @@ import androidx.core.location.LocationManagerCompat
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 
+// cukup salah satu izin, lokasi kasar pun sudah bisa dipakai
 fun hasLocationPermission(context: Context): Boolean =
     listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         .any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
 
-/**
- * Ambil satu posisi terkini. Mengembalikan null bila izin belum diberikan,
- * tidak ada provider yang aktif, atau posisi tidak didapat.
- * Fungsi ini tidak meminta izin; izin diminta di layar Landing.
- */
+// ambil posisi sekali aja, hasilnya null kalau izin belum ada atau GPS dan jaringan mati
+// fungsi ini nggak minta izin, permintaannya ada di layar Landing dan Foto
 @SuppressLint("MissingPermission")
 suspend fun currentLocationOrNull(context: Context): Location? {
     if (!hasLocationPermission(context)) return null
@@ -28,14 +26,15 @@ suspend fun currentLocationOrNull(context: Context): Location? {
     val provider = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
         .firstOrNull { manager.isProviderEnabled(it) } ?: return null
 
-    return suspendCancellableCoroutine { cont ->
+    // ubah API callback jadi suspend biar bisa dipanggil biasa dari coroutine
+    return suspendCancellableCoroutine { continuation ->
         val signal = CancellationSignal()
-        cont.invokeOnCancellation { signal.cancel() }
+        continuation.invokeOnCancellation { signal.cancel() }
         LocationManagerCompat.getCurrentLocation(
             manager,
             provider,
             signal,
             ContextCompat.getMainExecutor(context),
-        ) { location -> if (cont.isActive) cont.resume(location) }
+        ) { location -> if (continuation.isActive) continuation.resume(location) }
     }
 }

@@ -1,15 +1,14 @@
 package com.cleanesia
 
 import android.app.Application
-import android.content.pm.PackageManager
-import android.os.Build
 import com.cleanesia.data.local.AppDatabase
 import com.cleanesia.data.remote.photon.PhotonClient
 import com.cleanesia.data.repository.ReportRepository
 import org.osmdroid.config.Configuration
 import java.io.File
 
-/** Container dependensi manual untuk seluruh aplikasi. */
+// tempat nyimpen objek yang dipakai bareng semua layar, dibuat sekali pas pertama dibutuhkan
+// ViewModel ngambilnya lewat getApplication<CleanesiaApp>()
 class CleanesiaApp : Application() {
     val database: AppDatabase by lazy { AppDatabase.build(this) }
     val reportRepository: ReportRepository by lazy { ReportRepository(database) }
@@ -17,30 +16,13 @@ class CleanesiaApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        configureOsmdroid()
-    }
-
-    /**
-     * Kebijakan tile OpenStreetMap mewajibkan User-Agent unik yang menyebut nama aplikasi.
-     * Bawaan osmdroid adalah "osmdroid", jadi harus diganti sebelum MapView pertama dibuat.
-     * Cache tile disimpan di direktori cache aplikasi, tanpa izin penyimpanan eksternal.
-     */
-    private fun configureOsmdroid() {
-        val base = File(cacheDir, "osmdroid")
+        // harus diatur sebelum peta pertama dibuat
+        // OSM menolak User-Agent bawaan "osmdroid", dan cache tile ditaruh di cache aplikasi biar nggak butuh izin penyimpanan
+        val osmdroidDir = File(cacheDir, "osmdroid")
         Configuration.getInstance().apply {
-            userAgentValue = "Cleanesia/${versionName()} (Android; $packageName)"
-            osmdroidBasePath = base
-            osmdroidTileCache = File(base, "tiles")
+            userAgentValue = PhotonClient.USER_AGENT
+            osmdroidBasePath = osmdroidDir
+            osmdroidTileCache = File(osmdroidDir, "tiles")
         }
-    }
-
-    private fun versionName(): String {
-        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
-        } else {
-            @Suppress("DEPRECATION")
-            packageManager.getPackageInfo(packageName, 0)
-        }
-        return info.versionName ?: "dev"
     }
 }

@@ -2,33 +2,23 @@ package com.cleanesia.core.geo
 
 import kotlin.math.floor
 
-/** Ukuran sel grid dalam derajat (~111 m pada arah lintang). */
+// ukuran satu kotak peta dalam derajat, kira-kira 111 meter
 const val CELL_SIZE_DEG = 0.001
 
-/** Sel dianggap belum terpantau bila laporan terbarunya lebih tua dari ini. */
+// kotak yang laporan terakhirnya lebih tua dari ini dianggap belum terpantau
 const val STALE_THRESHOLD_DAYS = 21
 
-/**
- * Konversi koordinat ke id sel grid.
- * Contoh: (-8.0251, 110.3320) -> "-8026_110331".
- */
+// ubah koordinat jadi id kotak, misalnya (-8.0251, 110.3320) jadi "-8026_110331"
+// rumusnya harus sama persis dengan versi Flutter biar id kotaknya cocok
 fun computeCellId(lat: Double, lng: Double): String {
     val latCell = floor(lat / CELL_SIZE_DEG).toLong()
     val lngCell = floor(lng / CELL_SIZE_DEG).toLong()
     return "${latCell}_$lngCell"
 }
 
-data class CellBounds(
-    val latLo: Double,
-    val latHi: Double,
-    val lngLo: Double,
-    val lngHi: Double,
-) {
-    val latMid: Double get() = (latLo + latHi) / 2
-    val lngMid: Double get() = (lngLo + lngHi) / 2
-}
+data class CellBounds(val latLo: Double, val latHi: Double, val lngLo: Double, val lngHi: Double)
 
-/** Ubah id sel (contoh "-8026_110331") kembali menjadi kotak geografis. */
+// kebalikan computeCellId, dipakai buat gambar kotak di peta
 fun cellBounds(cellId: String): CellBounds {
     val (latPart, lngPart) = cellId.split("_")
     val latCell = latPart.toLong()
@@ -41,9 +31,6 @@ fun cellBounds(cellId: String): CellBounds {
     )
 }
 
-/**
- * Sel hanya diganti oleh laporan yang lebih baru dari laporan terbaru yang tersimpan.
- * Laporan dengan waktu sama atau lebih lama tidak mengubah sel.
- */
+// laporan dengan waktu sama atau lebih lama nggak boleh menimpa isi kotak
 fun shouldReplaceCell(currentLatestAt: Long?, incomingCreatedAt: Long): Boolean =
     currentLatestAt == null || incomingCreatedAt > currentLatestAt

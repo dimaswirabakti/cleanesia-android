@@ -27,8 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,22 +43,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cleanesia.R
 import com.cleanesia.core.location.currentLocationOrNull
 import com.cleanesia.data.remote.photon.Place
-import com.cleanesia.feature.report.photo.ReportPhotoActivity
+import com.cleanesia.feature.report.ReportPhotoActivity
 import com.cleanesia.ui.components.CellMap
 import com.cleanesia.ui.components.MapFocus
+import com.cleanesia.ui.components.PrimaryButton
 import com.cleanesia.ui.theme.Background
 import com.cleanesia.ui.theme.Brand700
 import com.cleanesia.ui.theme.Ink600
@@ -71,11 +68,9 @@ import org.osmdroid.util.GeoPoint
 private val Radius = RoundedCornerShape(6.dp)
 private const val PLACE_ZOOM = 15.0
 
+// tab Beranda berisi pencarian lokasi, peta kecil, ringkasan angka, dan tombol lapor
 @Composable
-fun BerandaScreen(
-    onOpenMap: () -> Unit,
-    viewModel: BerandaViewModel = viewModel(factory = BerandaViewModel.Factory),
-) {
+fun BerandaScreen(onOpenMap: () -> Unit, viewModel: BerandaViewModel = viewModel()) {
     val cells by viewModel.cells.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -83,14 +78,16 @@ fun BerandaScreen(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     var userLocation by remember { mutableStateOf<GeoPoint?>(null) }
-    // Hanya berlaku selama tab ini tampil. Saat kembali ke tab, kamera dipulihkan dari ViewModel.
+    // cuma berlaku selama tab ini tampil, pas balik ke tab kamera dipulihkan dari ViewModel
     var focus by remember { mutableStateOf<MapFocus?>(null) }
 
+    // izin lokasi sudah diminta di Landing, di sini tinggal dipakai kalau sudah diizinkan
     LaunchedEffect(Unit) {
         currentLocationOrNull(context)?.let { userLocation = GeoPoint(it.latitude, it.longitude) }
     }
 
-    fun select(place: Place) {
+    // pas hasil dipilih, keyboard ditutup dan peta kecil digeser ke lokasi itu
+    fun selectPlace(place: Place) {
         viewModel.onPlaceSelected(place)
         focusManager.clearFocus()
         focus = MapFocus(place.lat, place.lon, PLACE_ZOOM, requestId = (focus?.requestId ?: 0) + 1)
@@ -102,7 +99,7 @@ fun BerandaScreen(
             .background(Background)
             .windowInsetsPadding(WindowInsets.statusBars)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .padding(16.dp),
     ) {
         Box(modifier = Modifier.height(48.dp), contentAlignment = Alignment.CenterStart) {
             Image(
@@ -112,11 +109,8 @@ fun BerandaScreen(
             )
         }
         Spacer(Modifier.height(16.dp))
-        SearchField(
-            value = query,
-            onValueChange = viewModel::onQueryChange,
-        )
-        SearchResults(state = search, onSelect = ::select)
+        SearchField(value = query, onValueChange = viewModel::onQueryChange)
+        SearchResults(state = search, onSelect = ::selectPlace)
         Spacer(Modifier.height(16.dp))
         CellMap(
             cells = cells,
@@ -148,27 +142,22 @@ fun BerandaScreen(
             )
         }
         Spacer(Modifier.height(16.dp))
+        // IntrinsicSize.Min biar garis pemisah tingginya pas sama angka di sebelahnya
         Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             Stat(label = "Laporan", value = stats.reportCount, modifier = Modifier.weight(1f))
             VerticalDivider(color = Line, modifier = Modifier.fillMaxHeight())
             Stat(label = "Lokasi Terpantau", value = stats.cellCount, modifier = Modifier.weight(1f))
         }
         Spacer(Modifier.height(24.dp))
-        Button(
+        PrimaryButton(
+            text = "Laporkan Sampah",
+            icon = R.drawable.ic_nav_camera,
             onClick = { context.startActivity(Intent(context, ReportPhotoActivity::class.java)) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp),
-            shape = Radius,
-            colors = ButtonDefaults.buttonColors(containerColor = Brand700, contentColor = Color.White),
-        ) {
-            Icon(painterResource(R.drawable.ic_nav_camera), contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(10.dp))
-            Text("Laporkan Sampah", style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp))
-        }
+        )
     }
 }
 
+// pakai BasicTextField karena bentuk kolom di desain beda dari TextField bawaan Material
 @Composable
 private fun SearchField(value: String, onValueChange: (String) -> Unit) {
     BasicTextField(
@@ -179,7 +168,7 @@ private fun SearchField(value: String, onValueChange: (String) -> Unit) {
         cursorBrush = SolidColor(Brand700),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         modifier = Modifier.fillMaxWidth(),
-        decorationBox = { inner ->
+        decorationBox = { innerTextField ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -188,24 +177,20 @@ private fun SearchField(value: String, onValueChange: (String) -> Unit) {
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    painterResource(R.drawable.ic_search),
-                    contentDescription = null,
-                    tint = Ink600,
-                    modifier = Modifier.size(20.dp),
-                )
+                Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = Ink600, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Box(modifier = Modifier.weight(1f)) {
                     if (value.isEmpty()) {
                         Text("Cari lokasi...", style = MaterialTheme.typography.bodyMedium, color = Ink600)
                     }
-                    inner()
+                    innerTextField()
                 }
             }
         },
     )
 }
 
+// tampilan di bawah kolom cari tergantung status pencariannya
 @Composable
 private fun SearchResults(state: SearchState, onSelect: (Place) -> Unit) {
     when (state) {
@@ -233,26 +218,21 @@ private fun SearchResults(state: SearchState, onSelect: (Place) -> Unit) {
                 .padding(top = 8.dp),
         ) {
             Column {
-                state.places.forEachIndexed { i, place ->
-                    if (i > 0) HorizontalDivider(color = Line)
-                    PlaceRow(place = place, onClick = { onSelect(place) })
+                state.places.forEachIndexed { index, place ->
+                    if (index > 0) HorizontalDivider(color = Line)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(place) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        Text(place.name, style = MaterialTheme.typography.bodyMedium, color = Ink900)
+                        if (place.label.isNotEmpty()) {
+                            Text(place.label, style = MaterialTheme.typography.bodySmall, color = Ink600)
+                        }
+                    }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun PlaceRow(place: Place, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-    ) {
-        Text(place.name, style = MaterialTheme.typography.bodyMedium, color = Ink900)
-        if (place.label.isNotEmpty()) {
-            Text(place.label, style = MaterialTheme.typography.bodySmall, color = Ink600)
         }
     }
 }

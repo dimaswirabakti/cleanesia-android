@@ -1,12 +1,17 @@
-package com.cleanesia.feature.report.detail
+package com.cleanesia.feature.report
 
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.provider.Settings
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,9 +21,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,18 +36,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,22 +50,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cleanesia.R
 import com.cleanesia.model.Severity
 import com.cleanesia.model.WasteType
-import com.cleanesia.ui.theme.Background
+import com.cleanesia.ui.components.PrimaryButton
+import com.cleanesia.ui.components.TopBar
 import com.cleanesia.ui.theme.Brand100
 import com.cleanesia.ui.theme.Brand50
 import com.cleanesia.ui.theme.Brand500
 import com.cleanesia.ui.theme.Brand700
+import com.cleanesia.ui.theme.CleanesiaTheme
 import com.cleanesia.ui.theme.Ink600
 import com.cleanesia.ui.theme.Ink900
 import com.cleanesia.ui.theme.Line
@@ -73,13 +75,37 @@ import java.util.Locale
 
 private val CardShape = RoundedCornerShape(6.dp)
 
-@OptIn(ExperimentalMaterial3Api::class)
+// langkah 2 alur lapor, pilih jenis dan keparahan lalu simpan laporan
+class ReportDetailActivity : ComponentActivity() {
+
+    // factory bawaan sudah bisa bikin AndroidViewModel yang butuh SavedStateHandle, jadi nggak perlu factory sendiri
+    private val viewModel: ReportDetailViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            CleanesiaTheme {
+                ReportDetailScreen(
+                    viewModel = viewModel,
+                    onBack = { finish() },
+                    onSent = {
+                        startActivity(Intent(this, ReportDoneActivity::class.java))
+                        finish()
+                    },
+                )
+            }
+        }
+    }
+
+    companion object {
+        // path absolut file foto di filesDir/foto
+        const val EXTRA_PHOTO_PATH = "com.cleanesia.extra.PHOTO_PATH"
+    }
+}
+
 @Composable
-fun ReportDetailScreen(
-    viewModel: ReportDetailViewModel,
-    onBack: () -> Unit,
-    onSent: () -> Unit,
-) {
+private fun ReportDetailScreen(viewModel: ReportDetailViewModel, onBack: () -> Unit, onSent: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
 
@@ -93,29 +119,26 @@ fun ReportDetailScreen(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
         val granted = result.values.any { it }
-        // Setelah ditolak, sistem tidak lagi menampilkan dialog bila rationale bernilai false.
+        // kalau sudah ditolak dan rationale false, sistem nggak bakal nampilin dialog izin lagi
         val permanentlyDenied = !granted && activity != null &&
             !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACCESS_FINE_LOCATION)
         viewModel.onPermissionResult(granted, permanentlyDenied)
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Laporkan Sampah") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_back), contentDescription = "Kembali")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Background,
-                    scrolledContainerColor = Background,
-                ),
+    // tiap kondisi gagal punya jalan keluar sendiri
+    fun retryLocation(location: LocationUi) {
+        when (location) {
+            LocationUi.NoPermission -> requestLocation.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
             )
-        },
-        containerColor = Background,
-    ) { innerPadding ->
+            LocationUi.Blocked -> activity?.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null))
+            )
+            else -> viewModel.fetchLocation()
+        }
+    }
+
+    Scaffold(topBar = { TopBar("Laporkan Sampah", onBack = onBack) }) { innerPadding ->
         Column(
             modifier = Modifier
                 .padding(innerPadding)
@@ -126,50 +149,25 @@ fun ReportDetailScreen(
         ) {
             StepIndicator()
             Spacer(Modifier.height(24.dp))
-            PhotoPreview(state)
+            PhotoPreview(state.photo)
             Spacer(Modifier.height(24.dp))
-            LocationCard(
-                location = state.location,
-                onRetry = { reason ->
-                    when (reason) {
-                        LocationUi.Failed.Reason.NO_PERMISSION -> requestLocation.launch(
-                            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-                        )
-                        LocationUi.Failed.Reason.PERMISSION_BLOCKED -> activity?.startActivity(
-                            Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.fromParts("package", activity.packageName, null),
-                            )
-                        )
-                        LocationUi.Failed.Reason.UNAVAILABLE -> viewModel.fetchLocation()
-                    }
-                },
-            )
+            LocationCard(location = state.location, onRetry = ::retryLocation)
             Spacer(Modifier.height(16.dp))
             WasteTypeCard(selected = state.types, onToggle = viewModel::toggleType)
             Spacer(Modifier.height(16.dp))
             SeverityCard(selected = state.severity, onSelect = viewModel::selectSeverity)
             Spacer(Modifier.height(24.dp))
-            Button(
+            PrimaryButton(
+                text = "Kirim Laporan",
                 onClick = viewModel::send,
                 enabled = state.canSend,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                shape = CardShape,
-                colors = ButtonDefaults.buttonColors(containerColor = Brand700, contentColor = Color.White),
-            ) {
-                if (state.sending) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                } else {
-                    Text("Kirim Laporan", style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp))
-                }
-            }
+                loading = state.sending,
+            )
         }
     }
 }
 
-/** Langkah 1 Foto, 2 Detail (aktif), 3 Selesai. */
+// penanda langkah 1 Foto, 2 Detail, 3 Selesai, yang aktif di layar ini langkah 2
 @Composable
 private fun StepIndicator() {
     Row(verticalAlignment = Alignment.Top) {
@@ -190,23 +188,16 @@ private fun StepDot(number: Int, label: String, active: Boolean) {
                 .background(if (active) Brand500 else Line, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = "$number",
-                style = MaterialTheme.typography.titleMedium,
-                color = if (active) Color.White else Ink600,
-            )
+            Text("$number", style = MaterialTheme.typography.titleMedium, color = if (active) Color.White else Ink600)
         }
         Spacer(Modifier.height(4.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (active) Brand700 else Ink600,
-        )
+        Text(label, style = MaterialTheme.typography.bodySmall, color = if (active) Brand700 else Ink600)
     }
 }
 
+// garis penghubung antar langkah, weight bikin garisnya ngisi sisa lebar
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.StepLine() {
+private fun RowScope.StepLine() {
     Box(
         modifier = Modifier
             .weight(1f)
@@ -216,8 +207,9 @@ private fun androidx.compose.foundation.layout.RowScope.StepLine() {
     )
 }
 
+// selama foto belum selesai dibaca, kotak tetap tampil polos biar layout nggak lompat
 @Composable
-private fun PhotoPreview(state: ReportDetailUiState) {
+private fun PhotoPreview(photo: ImageBitmap?) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -225,33 +217,30 @@ private fun PhotoPreview(state: ReportDetailUiState) {
             .clip(CardShape)
             .background(Brand50),
     ) {
-        state.photo?.let {
-            Image(
-                bitmap = it,
-                contentDescription = "Foto laporan",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+        if (photo != null) {
+            Image(photo, contentDescription = "Foto laporan", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
     }
 }
 
+// bingkai yang sama buat kartu Lokasi, Jenis Sampah, dan Tingkat Keparahan
 @Composable
-private fun Card(content: @Composable ColumnScope.() -> Unit) {
+private fun Card(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .border(BorderStroke(1.dp, Line), CardShape)
             .padding(16.dp),
-        content = content,
-    )
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(8.dp))
+        content()
+    }
 }
 
 @Composable
-private fun LocationCard(location: LocationUi, onRetry: (LocationUi.Failed.Reason) -> Unit) {
-    Card {
-        Text("Lokasi", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(8.dp))
+private fun LocationCard(location: LocationUi, onRetry: (LocationUi) -> Unit) {
+    Card("Lokasi") {
         when (location) {
             LocationUi.Searching -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Brand500, strokeWidth = 2.dp)
@@ -262,40 +251,32 @@ private fun LocationCard(location: LocationUi, onRetry: (LocationUi.Failed.Reaso
                 text = String.format(Locale.US, "%.5f, %.5f", location.lat, location.lng),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            is LocationUi.Failed -> {
-                Text(
-                    text = when (location.reason) {
-                        LocationUi.Failed.Reason.NO_PERMISSION -> "Izin lokasi belum diberikan."
-                        LocationUi.Failed.Reason.PERMISSION_BLOCKED ->
-                            "Izin lokasi ditolak. Izinkan lewat pengaturan aplikasi."
-                        LocationUi.Failed.Reason.UNAVAILABLE ->
-                            "Lokasi belum didapat. Pastikan lokasi perangkat aktif."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Ink600,
-                )
+            // sisanya kondisi gagal, tampilkan pesan plus tombol buat coba lagi
+            else -> {
+                val message = when (location) {
+                    LocationUi.Blocked -> "Izin lokasi ditolak. Izinkan lewat pengaturan aplikasi."
+                    LocationUi.Unavailable -> "Lokasi belum didapat. Pastikan lokasi perangkat aktif."
+                    else -> "Izin lokasi belum diberikan."
+                }
+                Text(message, style = MaterialTheme.typography.bodyMedium, color = Ink600)
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(
-                    onClick = { onRetry(location.reason) },
+                    onClick = { onRetry(location) },
                     shape = CardShape,
                     border = BorderStroke(1.dp, Brand700),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Brand700),
                 ) {
-                    Text(
-                        if (location.reason == LocationUi.Failed.Reason.PERMISSION_BLOCKED) "Buka Pengaturan"
-                        else "Coba lagi"
-                    )
+                    Text(if (location == LocationUi.Blocked) "Buka Pengaturan" else "Coba lagi")
                 }
             }
         }
     }
 }
 
+// jenis sampah boleh dipilih lebih dari satu, makanya bentuknya toggle
 @Composable
 private fun WasteTypeCard(selected: Set<WasteType>, onToggle: (WasteType) -> Unit) {
-    Card {
-        Text("Jenis Sampah", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(8.dp))
+    Card("Jenis Sampah") {
         WasteType.entries.sortedBy { it.index }.forEach { type ->
             val active = type in selected
             Row(
@@ -327,12 +308,10 @@ private fun WasteTypeCard(selected: Set<WasteType>, onToggle: (WasteType) -> Uni
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+// keparahan dipilih manual karena versi ini nggak pakai AI, cuma boleh satu pilihan
 @Composable
 private fun SeverityCard(selected: Severity?, onSelect: (Severity) -> Unit) {
-    Card {
-        Text("Tingkat Keparahan", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(8.dp))
+    Card("Tingkat Keparahan") {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
