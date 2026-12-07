@@ -5,8 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -17,6 +19,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.cleanesia.R
 import com.cleanesia.core.geo.STALE_THRESHOLD_DAYS
@@ -39,41 +42,32 @@ import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polygon
 
-/**
- * Area cadangan bila lokasi pengguna tidak tersedia: pesisir selatan Bantul,
- * dari Pantai Parangtritis (timur) sampai Pantai Baru (barat), termasuk Parangkusumo,
- * Depok, dan Samas di antaranya. Koordinat pantai dari OpenStreetMap (lewat Photon):
- * Parangtritis -8.0273, 110.3370 dan Baru -7.9899, 110.2229.
- */
+// area awal kalau lokasi pengguna belum ada, pesisir Bantul dari Pantai Baru sampai Parangtritis
+// angkanya diambil dari OpenStreetMap lewat Photon
 private val FALLBACK_AREA = BoundingBox(
-    -7.9899, // utara: Pantai Baru
-    110.3370, // timur: Pantai Parangtritis
-    -8.0273, // selatan: Pantai Parangtritis
-    110.2229, // barat: Pantai Baru
+    -7.9899, // utara, Pantai Baru
+    110.3370, // timur, Pantai Parangtritis
+    -8.0273, // selatan, Pantai Parangtritis
+    110.2229, // barat, Pantai Baru
 )
-private val FALLBACK_AREA_PADDING = 32.dp
 private const val USER_ZOOM = 16.0
 private const val DAY_MS = 24L * 60 * 60 * 1000
-private const val FOCUS_ANIM_MS = 800L
 
-/** Posisi kamera peta yang disimpan antar-tab. */
+// posisi kamera yang diingat biar pas balik ke tab, peta nggak loncat ke awal lagi
 data class MapCamera(val lat: Double, val lng: Double, val zoom: Double)
 
-/**
- * Permintaan memindahkan kamera dari luar peta. [requestId] membedakan dua permintaan
- * ke titik yang sama, supaya memilih ulang lokasi yang sama tetap menggeser peta.
- */
+// SavedStateHandle cuma bisa nyimpan tipe sederhana, jadi kamera disimpan sebagai DoubleArray
+// dipakai BerandaViewModel dan PetaViewModel biar posisi peta selamat walau aplikasi sempat dimatikan sistem
+var SavedStateHandle.mapCamera: MapCamera?
+    get() = get<DoubleArray>("camera")?.let { MapCamera(it[0], it[1], it[2]) }
+    set(value) = set("camera", value?.let { doubleArrayOf(it.lat, it.lng, it.zoom) })
+
+// permintaan geser kamera dari luar peta
+// requestId beda tiap permintaan biar milih lokasi yang sama dua kali tetap menggeser peta
 data class MapFocus(val lat: Double, val lng: Double, val zoom: Double, val requestId: Long)
 
-/**
- * Peta OpenStreetMap dengan kotak sel berwarna sesuai keparahan laporan terbaru.
- * Ketukan di mana pun diteruskan ke [onTap] sebagai koordinat.
- *
- * Kamera awal: [initialCamera] bila ada (kembali ke tab Peta), selain itu lokasi pengguna
- * bila tersedia, selain itu [FALLBACK_AREA]. Posisi kamera dilaporkan lewat [onCameraSave]
- * saat layar dijeda atau peta dilepas dari komposisi. Setiap [focus] baru menggeser kamera
- * ke titiknya.
- */
+// peta OpenStreetMap yang dipakai Beranda dan Peta, tiap kotak diwarnai sesuai keparahan laporan terbaru
+// osmdroid itu View lama, jadi dibungkus AndroidView supaya bisa dipakai di Compose
 @Composable
 fun CellMap(
     cells: List<CellEntity>,
@@ -85,14 +79,15 @@ fun CellMap(
     focus: MapFocus? = null,
 ) {
     val context = LocalContext.current
+    // listener peta dibuat sekali, jadi pakai rememberUpdatedState biar selalu manggil lambda yang terbaru
     val currentOnTap by rememberUpdatedState(onTap)
     val currentOnCameraSave by rememberUpdatedState(onCameraSave)
     val density = LocalDensity.current
     val outlineWidthPx = with(density) { 0.5.dp.toPx() }
-    val fallbackPaddingPx = with(density) { FALLBACK_AREA_PADDING.roundToPx() }
+    val fallbackPaddingPx = with(density) { 32.dp.roundToPx() }
 
-    // Kamera hanya otomatis pindah ke lokasi pengguna kalau belum ada posisi tersimpan.
-    val autoCenter = remember { AutoCenter(enabled = initialCamera == null) }
+    // kamera cuma otomatis pindah ke lokasi pengguna kalau belum ada posisi tersimpan
+    var autoCenter by remember { mutableStateOf(initialCamera == null) }
     val cellLayer = remember { FolderOverlay() }
     val mapView = remember {
         MapView(context).apply {
@@ -104,23 +99,23 @@ fun CellMap(
                 controller.setZoom(initialCamera.zoom)
                 controller.setCenter(GeoPoint(initialCamera.lat, initialCamera.lng))
             } else {
-                // zoomToBoundingBox butuh ukuran view, jadi ditunda sampai layout pertama.
+                // zoomToBoundingBox butuh ukuran view, jadi ditunda sampai layout pertama selesai
                 addOnFirstLayoutListener { _, _, _, _, _ ->
-                    if (autoCenter.enabled) zoomToBoundingBox(FALLBACK_AREA, false, fallbackPaddingPx)
+                    if (autoCenter) zoomToBoundingBox(FALLBACK_AREA, false, fallbackPaddingPx)
                 }
             }
             overlays.add(
                 MapEventsOverlay(object : MapEventsReceiver {
-                    override fun singleTapConfirmedHelper(p: GeoPoint): Boolean {
-                        currentOnTap(p)
+                    override fun singleTapConfirmedHelper(point: GeoPoint): Boolean {
+                        currentOnTap(point)
                         return true
                     }
 
-                    override fun longPressHelper(p: GeoPoint): Boolean = false
+                    override fun longPressHelper(point: GeoPoint): Boolean = false
                 })
             )
             overlays.add(cellLayer)
-            // Atribusi wajib tampil di peta menurut kebijakan tile OSM.
+            // atribusi wajib tampil menurut kebijakan tile OSM
             overlays.add(CopyrightOverlay(context).apply { setAlignRight(true) })
         }
     }
@@ -133,16 +128,15 @@ fun CellMap(
         }
     }
 
-    // MapView perlu tahu siklus hidup layar untuk menghentikan unduhan tile saat di latar.
+    // MapView perlu ikut siklus hidup layar biar unduhan tile berhenti pas aplikasi di latar
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
-        // Posisi dicatat saat peta bergeser/zoom, selagi view masih terpasang dan punya ukuran.
-        // Membaca mapCenter saat view sedang dilepas tidak bisa diandalkan.
+        // posisi dicatat tiap peta digeser atau di-zoom, karena pas view dilepas posisinya sudah nggak bisa dipercaya
         var lastCamera: MapCamera? = initialCamera
         val cameraListener = object : MapListener {
-            override fun onScroll(event: ScrollEvent?): Boolean = record()
-            override fun onZoom(event: ZoomEvent?): Boolean = record()
-            private fun record(): Boolean {
+            override fun onScroll(event: ScrollEvent?): Boolean = recordCamera()
+            override fun onZoom(event: ZoomEvent?): Boolean = recordCamera()
+            private fun recordCamera(): Boolean {
                 if (mapView.width > 0 && mapView.height > 0) {
                     val center = mapView.mapCenter
                     lastCamera = MapCamera(center.latitude, center.longitude, mapView.zoomLevelDouble)
@@ -151,15 +145,12 @@ fun CellMap(
             }
         }
         mapView.addMapListener(cameraListener)
-        fun saveCamera() {
-            lastCamera?.let(currentOnCameraSave)
-        }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> mapView.onResume()
                 Lifecycle.Event.ON_PAUSE -> {
-                    // Disimpan juga saat jeda supaya ikut ke saved state bila proses dimatikan.
-                    saveCamera()
+                    // disimpan juga pas jeda biar ikut ke saved state kalau proses dimatikan
+                    lastCamera?.let(currentOnCameraSave)
                     mapView.onPause()
                 }
                 else -> Unit
@@ -167,7 +158,7 @@ fun CellMap(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
-            saveCamera()
+            lastCamera?.let(currentOnCameraSave)
             mapView.removeMapListener(cameraListener)
             lifecycleOwner.lifecycle.removeObserver(observer)
             mapView.onDetach()
@@ -175,8 +166,8 @@ fun CellMap(
     }
 
     LaunchedEffect(userLocation) {
-        if (userLocation != null && autoCenter.enabled) {
-            autoCenter.enabled = false
+        if (userLocation != null && autoCenter) {
+            autoCenter = false
             mapView.controller.setZoom(USER_ZOOM)
             mapView.controller.setCenter(userLocation)
         }
@@ -184,21 +175,20 @@ fun CellMap(
 
     LaunchedEffect(focus) {
         if (focus != null) {
-            // Lokasi pengguna yang datang belakangan tidak boleh menimpa lokasi pilihan.
-            autoCenter.enabled = false
-            mapView.controller.animateTo(GeoPoint(focus.lat, focus.lng), focus.zoom, FOCUS_ANIM_MS)
+            // lokasi pengguna yang datangnya telat nggak boleh menimpa lokasi yang baru dipilih
+            autoCenter = false
+            mapView.controller.animateTo(GeoPoint(focus.lat, focus.lng), focus.zoom, 800L)
         }
     }
 
+    // update jalan tiap cells atau userLocation berubah, jadi kotak dan penanda digambar ulang di sini
     AndroidView(
         factory = { mapView },
         modifier = modifier,
         update = { map ->
             val now = System.currentTimeMillis()
             cellLayer.items.clear()
-            cells.forEach { cell ->
-                cellLayer.add(cellPolygon(map, cell, now, outlineWidthPx))
-            }
+            cells.forEach { cell -> cellLayer.add(cellPolygon(map, cell, now, outlineWidthPx)) }
             map.overlays.remove(userMarker)
             if (userLocation != null) {
                 userMarker.position = userLocation
@@ -209,18 +199,16 @@ fun CellMap(
     )
 }
 
-/** Penanda biasa (bukan state Compose) karena hanya dibaca oleh MapView, tidak memicu recompose. */
-private class AutoCenter(var enabled: Boolean)
-
+// gambar satu kotak sel sebagai polygon empat titik
 private fun cellPolygon(map: MapView, cell: CellEntity, now: Long, outlineWidthPx: Float): Polygon {
-    val b = cellBounds(cell.cellId)
+    val bounds = cellBounds(cell.cellId)
     return Polygon(map).apply {
         setPoints(
             listOf(
-                GeoPoint(b.latLo, b.lngLo),
-                GeoPoint(b.latHi, b.lngLo),
-                GeoPoint(b.latHi, b.lngHi),
-                GeoPoint(b.latLo, b.lngHi),
+                GeoPoint(bounds.latLo, bounds.lngLo),
+                GeoPoint(bounds.latHi, bounds.lngLo),
+                GeoPoint(bounds.latHi, bounds.lngHi),
+                GeoPoint(bounds.latLo, bounds.lngHi),
             )
         )
         fillPaint.color = cellFillColor(cell, now).toArgb()
@@ -230,19 +218,16 @@ private fun cellPolygon(map: MapView, cell: CellEntity, now: Long, outlineWidthP
             style = Paint.Style.STROKE
         }
         infoWindow = null
-        // Kembalikan false supaya ketukan diteruskan ke MapEventsOverlay.
+        // balikin false biar ketukan diteruskan ke MapEventsOverlay
         setOnClickListener { _, _, _ -> false }
     }
 }
 
-/**
- * Warna sel: keparahan laporan terbaru, makin pudar seiring umur laporan.
- * Lebih tua dari [STALE_THRESHOLD_DAYS] hari menjadi abu-abu "belum terpantau".
- * Umur hanya mengubah kesegaran warna, tidak mengubah nilai keparahan.
- */
-internal fun cellFillColor(cell: CellEntity, now: Long): Color {
+// makin tua laporannya, warnanya makin pudar, lewat 21 hari jadi abu-abu
+// umur cuma ngaruh ke kesegaran warna, nilai keparahannya tetap sama
+private fun cellFillColor(cell: CellEntity, now: Long): Color {
     val ageDays = ((now - cell.latestReportAt) / DAY_MS).toInt()
     if (ageDays > STALE_THRESHOLD_DAYS) return Unmonitored.copy(alpha = 0.35f)
-    val t = (ageDays.toFloat() / STALE_THRESHOLD_DAYS).coerceIn(0f, 1f)
-    return SeverityColors[cell.latestSeverity.level - 1].copy(alpha = 0.70f - 0.45f * t)
+    val fade = (ageDays.toFloat() / STALE_THRESHOLD_DAYS).coerceIn(0f, 1f)
+    return SeverityColors[cell.latestSeverity.level - 1].copy(alpha = 0.70f - 0.45f * fade)
 }

@@ -13,16 +13,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-/**
- * Pengisi data uji, hanya ada di build debug.
- *
- * adb shell am broadcast -a com.cleanesia.debug.SEED -n com.cleanesia/.debug.DebugSeedReceiver
- * adb shell am broadcast -a com.cleanesia.debug.CLEAR -n com.cleanesia/.debug.DebugSeedReceiver
- */
+// pengisi data uji yang cuma ada di build debug, dipicu dari adb
+// adb shell am broadcast -a com.cleanesia.debug.SEED -n com.cleanesia/.debug.DebugSeedReceiver
+// adb shell am broadcast -a com.cleanesia.debug.CLEAR -n com.cleanesia/.debug.DebugSeedReceiver
 class DebugSeedReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as CleanesiaApp
+        // goAsync biar receiver boleh kerja lebih lama dari batas onReceive biasa
         val pending = goAsync()
         scope.launch {
             try {
@@ -46,10 +44,7 @@ class DebugSeedReceiver : BroadcastReceiver() {
         }
     }
 
-    /**
-     * Data di sekitar Pantai Parangtritis. Tiap kasus menguji satu aturan peta:
-     * warna per level, laporan terbaru menang, urutan insert, pudar, basi, dan batas sel.
-     */
+    // data di sekitar Pantai Parangtritis, tiap kelompok ngetes satu aturan peta
     private suspend fun seed(repo: ReportRepository) {
         val now = System.currentTimeMillis()
         val minute = 60_000L
@@ -60,27 +55,27 @@ class DebugSeedReceiver : BroadcastReceiver() {
             repo.addReport(types.toList(), severity, lat, lng, now - ageMs, photoPath = null)
         }
 
-        // Baris lat -8.0255 (sel -8026_*): lima level keparahan, umur 0 hari.
+        // baris lat -8.0255 (sel -8026_*) berisi lima level keparahan yang masih baru
         val levels = Severity.entries
         levels.forEachIndexed { i, severity ->
             add(-8.0255, 110.3285 + i * 0.0012, severity, i * minute, WasteType.PLASTIK)
         }
 
-        // Laporan terbaru menang: lama Sangat Tinggi, baru Rendah. Hasil: Rendah.
+        // laporan terbaru menang, yang lama Sangat Tinggi dan yang baru Rendah jadi hasilnya Rendah
         add(-8.0235, 110.3295, Severity.SANGAT_TINGGI, 2 * hour, WasteType.JARING)
         add(-8.0235, 110.3295, Severity.RENDAH, 1 * hour, WasteType.PLASTIK, WasteType.KACA)
 
-        // Urutan insert terbalik: yang baru dimasukkan dulu. Hasil tetap Sedang.
+        // urutan insert dibalik, yang baru masuk duluan dan hasilnya tetap Sedang
         add(-8.0235, 110.3315, Severity.SEDANG, 1 * hour, WasteType.STYROFOAM)
         add(-8.0235, 110.3315, Severity.TINGGI, 3 * hour, WasteType.LOGAM)
 
-        // Umur 10 hari: warna lebih pudar.
+        // umur 10 hari, warnanya harus lebih pudar
         add(-8.0235, 110.3335, Severity.TINGGI, 10 * day, WasteType.PLASTIK)
 
-        // Umur 25 hari: lewat ambang 21 hari, jadi abu-abu.
+        // umur 25 hari, lewat ambang 21 hari jadi abu-abu
         add(-8.0235, 110.3355, Severity.SANGAT_TINGGI, 25 * day, WasteType.PLASTIK)
 
-        // Tepat di batas: (-8.025, 110.332) masuk sel -8025_110331 sesuai fixture.
+        // titik tepat di batas (-8.025, 110.332) harus masuk sel -8025_110331 sesuai fixture
         add(-8.025, 110.332, Severity.SEDANG, 30 * minute, WasteType.KACA)
     }
 

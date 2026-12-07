@@ -13,16 +13,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 
-/**
- * Semua respons dipalsukan oleh interceptor terakhir di rantai OkHttp, yang tidak pernah
- * memanggil chain.proceed(). Jadi tidak ada koneksi jaringan sungguhan.
- */
+// semua respons dipalsukan interceptor terakhir yang nggak pernah manggil chain.proceed()
+// jadi test ini nggak butuh koneksi internet sungguhan
 class PhotonClientTest {
 
     private val fixture: String =
         PhotonClientTest::class.java.classLoader!!.getResource("photon-search.json")!!.readText()
 
-    /** Server palsu: mencatat request terakhir lalu menjawab dengan [code] dan [body]. */
+    // server palsu yang nyatat request terakhir lalu jawab pakai code dan body yang diminta
     private class FakeServer(
         private val code: Int = 200,
         private val body: String = """{"features":[]}""",

@@ -35,13 +35,13 @@
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize" />
         <activity
-            android:name=".feature.report.photo.ReportPhotoActivity"
+            android:name=".feature.report.ReportPhotoActivity"
             android:exported="false" />
         <activity
-            android:name=".feature.report.detail.ReportDetailActivity"
+            android:name=".feature.report.ReportDetailActivity"
             android:exported="false" />
         <activity
-            android:name=".feature.report.done.ReportDoneActivity"
+            android:name=".feature.report.ReportDoneActivity"
             android:exported="false" />
         <activity
             android:name=".feature.about.TentangActivity"

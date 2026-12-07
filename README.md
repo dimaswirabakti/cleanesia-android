@@ -38,7 +38,7 @@ Tentang (TentangActivity) menjelaskan tujuan aplikasi dan dibuka dari Landing at
 | kotlinx-serialization-json | 1.9.0 |
 | osmdroid | 6.1.20 |
 
-Pencarian lokasi di Beranda memanggil Photon. `PhotonClient.kt` memakai alamat dasar `https://photon.komoot.io/`, dan `PhotonApi.kt` memanggil path `api/` dengan parameter `q`, `limit`, `lat`, `lon`, `zoom`, dan `location_bias_scale`. Server publik itu berbatas fair use tanpa jaminan ketersediaan, jadi klien mengembalikan kegagalan sebagai hasil biasa tanpa melempar exception.
+Pencarian lokasi di Beranda memanggil Photon. `PhotonClient.kt` memakai alamat dasar `https://photon.komoot.io/`, dan interface `PhotonApi` di file yang sama memanggil path `api/` dengan parameter `q`, `limit`, `lat`, `lon`, `zoom`, dan `location_bias_scale`. Server publik itu berbatas fair use tanpa jaminan ketersediaan, jadi klien mengembalikan kegagalan sebagai hasil biasa tanpa melempar exception.
 
 osmdroid memuat tile peta dari OpenStreetMap.
 
@@ -65,23 +65,24 @@ Manifest meminta empat izin. INTERNET dan ACCESS_NETWORK_STATE dipakai untuk til
 
 ```
 app/src/main/java/com/cleanesia
-  CleanesiaApp.kt     container dependensi manual dan pengaturan osmdroid
+  CleanesiaApp.kt     objek bersama (database, repository, Photon) dan pengaturan osmdroid
   core/geo            computeCellId, cellBounds, aturan penggantian sel
   core/location       lokasi pengguna sekali ambil
-  core/photo          pembaca foto dengan orientasi EXIF, pembersih foto yatim
-  data/local          Room: database, ReportEntity, CellEntity, DAO
+  core/network        status daring atau luring
+  core/photo          folder foto, pembaca foto dengan orientasi EXIF, pembersih foto yatim
+  data/local          Room: entity, DAO, converter, dan database dalam satu file
   data/remote/photon  klien Retrofit untuk Photon
   data/repository     ReportRepository, tempat laporan disimpan dan sel diperbarui
-  feature/about       layar Tentang
+  feature/about       TentangActivity
   feature/activity    tab Aktivitas
   feature/home        tab Beranda
-  feature/landing     layar Landing
+  feature/landing     LandingActivity
   feature/main        MainActivity dan navigasi bawah
   feature/map         tab Peta
-  feature/profile     tab Profil, Bantuan, ID kontributor, status koneksi
-  feature/report      alur lapor: photo, detail, done
+  feature/profile     tab Profil, Bantuan, ID kontributor
+  feature/report      alur lapor: ReportPhotoActivity, ReportDetailActivity, ReportDoneActivity
   model               Severity dan WasteType
-  ui/components       CellMap (osmdroid) dan komponen bersama
+  ui/components       CellMap (osmdroid), TopBar, PrimaryButton
   ui/theme            warna, tipografi Poppins, tema
 ```
 

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,10 +27,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,6 +47,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cleanesia.R
 import com.cleanesia.feature.about.APP_VERSION
 import com.cleanesia.feature.about.TentangActivity
+import com.cleanesia.ui.components.TopBar
 import com.cleanesia.ui.theme.Background
 import com.cleanesia.ui.theme.Brand50
 import com.cleanesia.ui.theme.Brand700
@@ -57,28 +58,31 @@ import com.cleanesia.ui.theme.Success
 
 private val CardShape = RoundedCornerShape(8.dp)
 
+// label "Laporan" dan "Kirim Laporan" harus sama dengan nama tab dan tombol di alur lapor
+private const val BANTUAN_TEXT =
+    "Cara melapor:\n\n" +
+        "1. Tekan menu Laporan di navigasi bawah.\n" +
+        "2. Potret sampah di lokasi dengan kamera ponsel.\n" +
+        "3. Pilih jenis sampah yang terlihat di foto.\n" +
+        "4. Pilih tingkat keparahan, lalu tekan Kirim Laporan.\n\n" +
+        "Laporan disimpan di perangkat, jadi tetap bisa dibuat tanpa internet. " +
+        "Semua laporan dapat dilihat di menu Aktivitas."
+
+// tab Profil berisi ID anonim, status koneksi, statistik, dan menu Tentang serta Bantuan
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfilScreen(viewModel: ProfilViewModel = viewModel(factory = ProfilViewModel.Factory)) {
+fun ProfilScreen(viewModel: ProfilViewModel = viewModel()) {
     val reportCount by viewModel.reportCount.collectAsStateWithLifecycle()
     val cellCount by viewModel.cellCount.collectAsStateWithLifecycle()
     val contributorId by viewModel.contributorId.collectAsStateWithLifecycle()
     val online by viewModel.online.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    // rememberSaveable biar lembar Bantuan tetap kebuka setelah rotasi
     var showBantuan by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
-        topBar = {
-            TopAppBar(
-                title = { Text("Profil") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Background,
-                    scrolledContainerColor = Background,
-                ),
-            )
-        },
-        containerColor = Background,
+        topBar = { TopBar("Profil") },
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -113,7 +117,17 @@ fun ProfilScreen(viewModel: ProfilViewModel = viewModel(factory = ProfilViewMode
             Spacer(Modifier.height(24.dp))
             ConnectionStatus(online)
             Spacer(Modifier.height(24.dp))
-            StatsCard(reportCount, cellCount)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+                    .border(1.dp, Line, CardShape)
+                    .padding(vertical = 16.dp),
+            ) {
+                StatBox(reportCount.toString(), "Jumlah Laporan", Modifier.weight(1f))
+                VerticalDivider(thickness = 1.dp, color = Line)
+                StatBox(cellCount.toString(), "Lokasi Terpantau", Modifier.weight(1f))
+            }
             Spacer(Modifier.height(24.dp))
             Column(
                 modifier = Modifier
@@ -139,7 +153,19 @@ fun ProfilScreen(viewModel: ProfilViewModel = viewModel(factory = ProfilViewMode
     }
 
     if (showBantuan) {
-        BantuanSheet(onDismiss = { showBantuan = false })
+        ModalBottomSheet(onDismissRequest = { showBantuan = false }, containerColor = Background) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 24.dp)
+                    .navigationBarsPadding(),
+            ) {
+                Text("Bantuan", style = MaterialTheme.typography.titleLarge, color = Ink900)
+                Spacer(Modifier.height(16.dp))
+                Text(BANTUAN_TEXT, style = MaterialTheme.typography.bodyMedium, color = Ink900)
+            }
+        }
     }
 }
 
@@ -154,26 +180,7 @@ private fun ConnectionStatus(online: Boolean) {
             modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(6.dp))
-        Text(
-            text = if (online) "Daring" else "Mode luring",
-            style = MaterialTheme.typography.bodySmall,
-            color = color,
-        )
-    }
-}
-
-@Composable
-private fun StatsCard(reportCount: Int, cellCount: Int) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .border(1.dp, Line, CardShape)
-            .padding(vertical = 16.dp),
-    ) {
-        StatBox(reportCount.toString(), "Jumlah Laporan", Modifier.weight(1f))
-        VerticalDivider(thickness = 1.dp, color = Line)
-        StatBox(cellCount.toString(), "Lokasi Terpantau", Modifier.weight(1f))
+        Text(if (online) "Daring" else "Mode luring", style = MaterialTheme.typography.bodySmall, color = color)
     }
 }
 
@@ -196,29 +203,17 @@ private fun MenuRow(@DrawableRes icon: Int, title: String, onClick: () -> Unit) 
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            // Tinggi baris = teks 21dp + 2 x 15.5dp = 52dp, sesuai desain.
+            // tinggi baris jadi 52dp dari teks 21dp ditambah padding atas bawah, sesuai desain
             .padding(horizontal = 4.dp, vertical = 15.5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = null,
-            tint = Ink900,
-            // Glyph lingkaran sekitar 16dp, sesuai desain.
-            modifier = Modifier.size(19.dp),
-        )
+        Icon(painterResource(icon), contentDescription = null, tint = Ink900, modifier = Modifier.size(19.dp))
         Spacer(Modifier.width(16.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyMedium,
-            color = Ink900,
-            modifier = Modifier.weight(1f),
-        )
+        Text(title, style = MaterialTheme.typography.bodyMedium, color = Ink900, modifier = Modifier.weight(1f))
         Icon(
             painter = painterResource(R.drawable.ic_chevron_right),
             contentDescription = null,
             tint = Ink600,
-            // Glyph sekitar 3.6 x 6dp dengan garis 1dp, sesuai desain.
             modifier = Modifier.size(14.dp),
         )
     }
