@@ -43,7 +43,7 @@ import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polygon
 
 // area awal kalau lokasi pengguna belum ada, pesisir Bantul dari Pantai Baru sampai Parangtritis
-// angkanya diambil dari OpenStreetMap lewat Photon
+// angkanya diambil dari data OpenStreetMap
 private val FALLBACK_AREA = BoundingBox(
     -7.9899, // utara, Pantai Baru
     110.3370, // timur, Pantai Parangtritis
