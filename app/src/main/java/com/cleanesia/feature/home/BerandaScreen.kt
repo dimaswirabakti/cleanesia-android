@@ -47,13 +47,18 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cleanesia.R
 import com.cleanesia.core.location.currentLocationOrNull
-import com.cleanesia.data.remote.photon.Place
+import com.cleanesia.data.remote.geoapify.Place
 import com.cleanesia.feature.report.ReportPhotoActivity
 import com.cleanesia.ui.components.CellMap
 import com.cleanesia.ui.components.MapFocus
@@ -232,6 +237,17 @@ private fun SearchResults(state: SearchState, onSelect: (Place) -> Unit) {
                         }
                     }
                 }
+                HorizontalDivider(color = Line)
+                // atribusi wajib di paket gratis Geoapify
+                Text(
+                    text = buildAnnotatedString {
+                        // gaya link bawaan pakai warna primary yang susah dibaca di latar putih
+                        val link = LinkAnnotation.Url("https://www.geoapify.com/", TextLinkStyles(SpanStyle(color = Ink600)))
+                        withLink(link) { append("Powered by Geoapify") }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
         }
     }

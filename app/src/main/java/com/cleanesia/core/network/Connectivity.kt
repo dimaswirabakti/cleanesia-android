@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-// cek sekali apakah jaringan sekarang punya internet, dipakai Photon sebelum kirim request
+// cek sekali apakah jaringan sekarang punya internet, dipakai pencarian lokasi sebelum kirim request
 fun isOnlineNow(context: Context): Boolean {
     val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
     return manager.getNetworkCapabilities(manager.activeNetwork).hasInternet()

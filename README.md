@@ -2,7 +2,7 @@
 
 Cleanesia adalah aplikasi Android untuk memetakan sampah di pesisir. Warga memotret sampah, memilih jenis dan tingkat keparahannya, lalu laporan masuk ke sel peta seluas 0,001 derajat (sekitar 110 meter). Warna sel mengikuti laporan terbaru di sel itu. Peta dibuka di pesisir selatan Bantul, dari Pantai Parangtritis sampai Pantai Baru, kalau lokasi pengguna belum diketahui.
 
-Repo ini berisi versi Kotlin native dengan Jetpack Compose, dibuat untuk praktikum PPPBD. Laporan, sel peta, dan ID kontributor tersimpan di perangkat. Layanan eksternal yang dipakai hanya pencarian lokasi Photon dan tile peta OpenStreetMap.
+Repo ini berisi versi Kotlin native dengan Jetpack Compose, dibuat untuk praktikum PPPBD. Laporan, sel peta, dan ID kontributor tersimpan di perangkat. Layanan eksternal yang dipakai hanya pencarian lokasi Geoapify dan tile peta OpenStreetMap.
 
 ## Layar dan alur
 
@@ -38,14 +38,14 @@ Tentang (TentangActivity) menjelaskan tujuan aplikasi dan dibuka dari Landing at
 | kotlinx-serialization-json | 1.9.0 |
 | osmdroid | 6.1.20 |
 
-Pencarian lokasi di Beranda memanggil Photon. `PhotonClient.kt` memakai alamat dasar `https://photon.komoot.io/`, dan interface `PhotonApi` di file yang sama memanggil path `api/` dengan parameter `q`, `limit`, `lat`, `lon`, `zoom`, dan `location_bias_scale`. Server publik itu berbatas fair use tanpa jaminan ketersediaan, jadi klien mengembalikan kegagalan sebagai hasil biasa tanpa melempar exception.
+Pencarian lokasi di Beranda memanggil Geoapify. `GeoapifyClient.kt` memakai alamat dasar `https://api.geoapify.com/`, dan interface `GeoapifyApi` di file yang sama memanggil path `v1/geocode/autocomplete` dengan parameter `text`, `limit`, `lang`, `bias`, dan `apiKey`. Tiap pencarian mengirim dua request: satu dengan `type=amenity` supaya pantai ikut muncul, satu tanpa `type` untuk desa dan jalan, lalu hasilnya digabung. Paket gratisnya berbatas 3.000 request per hari (sekitar 1.500 pencarian) dan 5 request per detik. Klien mengembalikan kegagalan sebagai hasil biasa tanpa melempar exception.
 
 osmdroid memuat tile peta dari OpenStreetMap.
 
 Atribusi:
 
 - Data peta dari kontributor OpenStreetMap, lisensi ODbL (https://www.openstreetmap.org/copyright).
-- Pencarian lokasi oleh Photon (https://photon.komoot.io), layanan Komoot berbasis data OpenStreetMap.
+- Pencarian lokasi Powered by Geoapify (https://www.geoapify.com/), berbasis data OpenStreetMap dan sumber terbuka lain.
 
 ## Cara menjalankan
 
@@ -57,21 +57,29 @@ cd cleanesia-android
 ./gradlew test assembleDebug
 ```
 
+Pencarian lokasi butuh API key Geoapify. Buat akun gratis di https://myprojects.geoapify.com/, buat project, lalu tambahkan key-nya ke `local.properties` di root repo:
+
+```
+GEOAPIFY_API_KEY=isi_key_kamu
+```
+
+`local.properties` tidak ikut di-commit. Setelah mengubahnya, build ulang. Tanpa key, aplikasi tetap bisa di-build dan dijalankan, hanya pencarian lokasinya yang tidak aktif.
+
 APK debug ada di `app/build/outputs/apk/debug/app-debug.apk`. Pasang ke perangkat atau emulator dengan `adb install -r`, atau jalankan dari Android Studio. Di emulator, layar Foto memakai kamera virtual bawaan.
 
-Manifest meminta empat izin. INTERNET dan ACCESS_NETWORK_STATE dipakai untuk tile peta, Photon, dan status daring di Profil. ACCESS_COARSE_LOCATION dan ACCESS_FINE_LOCATION dipakai untuk posisi di peta dan lokasi laporan. Aplikasi tidak meminta izin CAMERA karena foto diambil lewat aplikasi kamera dan FileProvider. Izin lokasi diminta saat "Mulai Sekarang" ditekan. Kalau ditolak, aplikasi tetap terbuka dan layar Detail menawarkan jalan ke pengaturan aplikasi.
+Manifest meminta empat izin. INTERNET dan ACCESS_NETWORK_STATE dipakai untuk tile peta, pencarian lokasi, dan status daring di Profil. ACCESS_COARSE_LOCATION dan ACCESS_FINE_LOCATION dipakai untuk posisi di peta dan lokasi laporan. Aplikasi tidak meminta izin CAMERA karena foto diambil lewat aplikasi kamera dan FileProvider. Izin lokasi diminta saat "Mulai Sekarang" ditekan. Kalau ditolak, aplikasi tetap terbuka dan layar Detail menawarkan jalan ke pengaturan aplikasi.
 
 ## Struktur kode
 
 ```
 app/src/main/java/com/cleanesia
-  CleanesiaApp.kt     objek bersama (database, repository, Photon) dan pengaturan osmdroid
+  CleanesiaApp.kt     objek bersama (database, repository, pencarian lokasi) dan pengaturan osmdroid
   core/geo            computeCellId, cellBounds, aturan penggantian sel
   core/location       lokasi pengguna sekali ambil
   core/network        status daring atau luring
   core/photo          folder foto, pembaca foto dengan orientasi EXIF, pembersih foto yatim
   data/local          Room: entity, DAO, converter, dan database dalam satu file
-  data/remote/photon  klien Retrofit untuk Photon
+  data/remote/geoapify  klien Retrofit untuk Geoapify
   data/repository     ReportRepository, tempat laporan disimpan dan sel diperbarui
   feature/about       TentangActivity
   feature/activity    tab Aktivitas
@@ -86,7 +94,7 @@ app/src/main/java/com/cleanesia
   ui/theme            warna, tipografi Poppins, tema
 ```
 
-Build debug punya satu tambahan di `app/src/debug`, yaitu pengisi data uji. Unit test ada di `app/src/test`: perhitungan sel dengan fixture, klien Photon, dan pembersih foto yatim.
+Build debug punya satu tambahan di `app/src/debug`, yaitu pengisi data uji. Unit test ada di `app/src/test`: perhitungan sel dengan fixture, klien Geoapify, dan pembersih foto yatim.
 
 ## Data uji untuk build debug
 
@@ -107,5 +115,5 @@ Hasilnya tercatat di logcat dengan tag `DebugSeed`.
 ## Tim
 
 - Nyoman Dimas Wira Bakti: alur lapor, peta, integrasi.
-- Khayr Nouredine Yunus: klien Photon, Beranda.
+- Khayr Nouredine Yunus: klien pencarian lokasi, Beranda.
 - Rafa Irhamniyansyah Achmad: Landing, Tentang, Aktivitas, Profil, Bantuan.

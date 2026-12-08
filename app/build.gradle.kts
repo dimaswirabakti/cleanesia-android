@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -9,6 +11,12 @@ plugins {
 room {
     schemaDirectory("$projectDir/schemas")
 }
+
+// API key Geoapify dibaca dari local.properties yang nggak ikut commit, kosong kalau belum diisi
+val geoapifyApiKey: String = Properties().apply {
+    val file = rootProject.layout.projectDirectory.file("local.properties")
+    load(providers.fileContents(file).asText.getOrElse("").reader())
+}.getProperty("GEOAPIFY_API_KEY", "").trim()
 
 android {
     namespace = "com.cleanesia"
@@ -22,6 +30,8 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+
+        buildConfigField("String", "GEOAPIFY_API_KEY", "\"$geoapifyApiKey\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -40,6 +50,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

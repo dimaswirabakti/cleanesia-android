@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Tile peta OpenStreetMap dan geocoding Photon -->
+    <!-- Tile peta OpenStreetMap dan pencarian lokasi Geoapify -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Status daring/luring di Profil -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

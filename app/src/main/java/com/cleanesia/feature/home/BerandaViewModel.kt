@@ -6,8 +6,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.cleanesia.CleanesiaApp
 import com.cleanesia.data.local.CellEntity
-import com.cleanesia.data.remote.photon.Place
-import com.cleanesia.data.remote.photon.PlaceSearchResult
+import com.cleanesia.data.remote.geoapify.Place
+import com.cleanesia.data.remote.geoapify.PlaceSearchResult
 import com.cleanesia.ui.components.MapCamera
 import com.cleanesia.ui.components.mapCamera
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -39,7 +39,7 @@ private const val MIN_QUERY_LENGTH = 3
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class BerandaViewModel(app: Application, private val savedState: SavedStateHandle) : AndroidViewModel(app) {
     private val repository = getApplication<CleanesiaApp>().reportRepository
-    private val photon = getApplication<CleanesiaApp>().photonClient
+    private val geoapify = getApplication<CleanesiaApp>().geoapifyClient
 
     // WhileSubscribed(5000) biar query Room tetap hidup sebentar pas rotasi, nggak langsung dimatiin
     val cells: StateFlow<List<CellEntity>> = repository.cells
@@ -67,7 +67,7 @@ class BerandaViewModel(app: Application, private val savedState: SavedStateHandl
             } else {
                 flow<SearchState> {
                     emit(SearchState.Loading)
-                    emit(photon.search(trimmed).toSearchState())
+                    emit(geoapify.search(trimmed).toSearchState())
                 }
             }
         }
@@ -91,10 +91,12 @@ class BerandaViewModel(app: Application, private val savedState: SavedStateHandl
         }
 }
 
-// ubah hasil Photon jadi pesan yang ramah buat pengguna
+// ubah hasil Geoapify jadi pesan yang ramah buat pengguna
 private fun PlaceSearchResult.toSearchState(): SearchState = when (this) {
     is PlaceSearchResult.Success ->
         if (places.isEmpty()) SearchState.Message("Lokasi tidak ditemukan.") else SearchState.Results(places)
+    PlaceSearchResult.NoApiKey ->
+        SearchState.Message("Pencarian lokasi belum aktif. API key Geoapify belum diisi.")
     PlaceSearchResult.Offline ->
         SearchState.Message("Kamu sedang luring. Pencarian lokasi butuh koneksi internet.")
     PlaceSearchResult.NetworkError ->

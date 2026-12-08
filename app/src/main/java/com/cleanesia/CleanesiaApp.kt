@@ -2,7 +2,7 @@ package com.cleanesia
 
 import android.app.Application
 import com.cleanesia.data.local.AppDatabase
-import com.cleanesia.data.remote.photon.PhotonClient
+import com.cleanesia.data.remote.geoapify.GeoapifyClient
 import com.cleanesia.data.repository.ReportRepository
 import org.osmdroid.config.Configuration
 import java.io.File
@@ -12,7 +12,7 @@ import java.io.File
 class CleanesiaApp : Application() {
     val database: AppDatabase by lazy { AppDatabase.build(this) }
     val reportRepository: ReportRepository by lazy { ReportRepository(database) }
-    val photonClient: PhotonClient by lazy { PhotonClient.create(this) }
+    val geoapifyClient: GeoapifyClient by lazy { GeoapifyClient.create(this) }
 
     override fun onCreate() {
         super.onCreate()
@@ -20,7 +20,7 @@ class CleanesiaApp : Application() {
         // OSM menolak User-Agent bawaan "osmdroid", dan cache tile ditaruh di cache aplikasi biar nggak butuh izin penyimpanan
         val osmdroidDir = File(cacheDir, "osmdroid")
         Configuration.getInstance().apply {
-            userAgentValue = PhotonClient.USER_AGENT
+            userAgentValue = GeoapifyClient.USER_AGENT
             osmdroidBasePath = osmdroidDir
             osmdroidTileCache = File(osmdroidDir, "tiles")
         }
